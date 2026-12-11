@@ -372,4 +372,85 @@ private class HLGaldrClientTest {
 
         Test.stopTest();
     }
+
+    class EnterpriseFeaturesMocker implements HttpCalloutMock {
+        private String mode;
+
+        public EnterpriseFeaturesMocker(String mode) {
+            this.mode = mode;
+        }
+
+        public HTTPResponse respond(HTTPRequest req) {
+            URL endpoint = new URL(req.getEndpoint());
+            HttpResponse response = new HttpResponse();
+            response.setHeader('Content-Type', 'application/json');
+
+            if (req.getMethod() != 'GET' || endpoint.getPath() != '/api/v1r1/enterprise') {
+                response.setStatusCode(404);
+                return response;
+            }
+
+            if (mode == 'error') {
+                response.setStatusCode(500);
+            } else if (mode == 'missing') {
+                response.setStatusCode(200);
+                response.setBody(JSON.serialize(new Map<String,Object>{ 'id' => 1 }));
+            } else {
+                List<Object> features = new List<Object>{
+                    new Map<String,Object>{ 'var' => 'help_threads' },
+                    new Map<String,Object>{ 'name' => 'disabled_feature', 'enabled' => false },
+                    'plain_feature'
+                };
+                if (mode == 'on') {
+                    features.add(new Map<String,Object>{ 'var' => 'call_launchpad' });
+                }
+                response.setStatusCode(200);
+                response.setBody(JSON.serialize(new Map<String,Object>{
+                    'id' => 1,
+                    'name' => 'Test Enterprise',
+                    'features' => features
+                }));
+            }
+
+            return response;
+        }
+    }
+
+    @isTest
+    static void testGetEnterpriseFeaturesEnabled() {
+        Test.startTest();
+        Test.setMock(HttpCalloutMock.class, new EnterpriseFeaturesMocker('on'));
+        List<String> features = HLGaldrClient.getEnterpriseFeatures('enterprise-token');
+        Test.stopTest();
+
+        System.assert(features.contains('call_launchpad'), 'call_launchpad should be returned');
+        System.assert(features.contains('help_threads'), 'var keyed features should be returned');
+        System.assert(features.contains('plain_feature'), 'plain string features should be returned');
+        System.assert(!features.contains('disabled_feature'), 'disabled features should be skipped');
+    }
+
+    @isTest
+    static void testGetEnterpriseFeaturesDisabled() {
+        Test.startTest();
+        Test.setMock(HttpCalloutMock.class, new EnterpriseFeaturesMocker('off'));
+        List<String> features = HLGaldrClient.getEnterpriseFeatures('enterprise-token');
+        Test.stopTest();
+
+        System.assert(!features.contains('call_launchpad'), 'call_launchpad should not be returned');
+        System.assertEquals(2, features.size());
+    }
+
+    @isTest
+    static void testGetEnterpriseFeaturesErrorAndMissing() {
+        Test.startTest();
+        Test.setMock(HttpCalloutMock.class, new EnterpriseFeaturesMocker('error'));
+        List<String> errorFeatures = HLGaldrClient.getEnterpriseFeatures('enterprise-token');
+
+        Test.setMock(HttpCalloutMock.class, new EnterpriseFeaturesMocker('missing'));
+        List<String> missingFeatures = HLGaldrClient.getEnterpriseFeatures('enterprise-token');
+        Test.stopTest();
+
+        System.assertEquals(0, errorFeatures.size());
+        System.assertEquals(0, missingFeatures.size());
+    }
 }

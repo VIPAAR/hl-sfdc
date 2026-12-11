@@ -89,6 +89,15 @@ public with sharing class HLConfiguration {
     }
 
     /**
+     * Get whether or not we should show custom fields at the end
+     *  of a call started from the Start a Call view
+     */
+    public static Boolean getShowCustomFields() {
+        helplightning__Help_Lightning_Config__c config = helplightning__Help_Lightning_Config__c.getOrgDefaults();
+        return config.helplightning__Show_Custom_Fields__c == true;
+    }
+
+    /**
      * Get the Help Lightning Login.
      * This can be overridden by each user.
      *

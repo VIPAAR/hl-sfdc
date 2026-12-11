@@ -22,9 +22,15 @@
     <aura:attribute name="pendingInvitePhone" type="String" default="" />
     <aura:attribute name="pendingInviteType" type="String" default="" />
     <aura:attribute name="pendingWorkboxId" type="String" default="" />
+    <!-- Start a Call simplified view (workspace has call_launchpad enabled) -->
+    <aura:attribute name="startCallMode" type="Boolean" default="false" />
+    <aura:attribute name="showCustomFields" type="Boolean" default="false" />
 
     <aura:handler name="init" action="{!c.doInit}" value="{!this}" />
     <aura:handler name="destroy" action="{!c.doDestroy}" value="{!this}"/>
+
+    <!-- Opens the end-of-call fields in the Lightning overlay, not inside this card. -->
+    <c:hlCloseWorkboxHost aura:id="closeWorkboxHost" onclosed="{!c.closeModal}"></c:hlCloseWorkboxHost>
 
     <!-- Help Lightning Component -->
     <article class="slds-card">
@@ -35,7 +41,10 @@
                                 defaultName="{!v.contact.Name || ''}"
                                 defaultEmail="{!v.contact.Email || ''}"
                                 defaultPhone="{!not(empty(v.contact.MobilePhone)) ? v.contact.MobilePhone : v.contact.Phone}"
-                                onOpenChatClick="{!c.clickOpenChat}" />
+                                startCallMode="{!v.startCallMode}"
+                                onOpenChatClick="{!c.clickOpenChat}"
+                                onInviteClick="{!c.clickSendOneTimeUseLink}"
+                                onCopyLinkClick="{!c.clickCreateOneTimeUseLink}" />
         </aura:if>
 
         <div class="slds-card__body slds-card__body_inner">

@@ -78,4 +78,32 @@ private class HLConfigurationControllerTest {
         c = new helplightning.HLConfigurationController();
         System.assertEquals('US', c.environment);
     }
+
+    @isTest
+    static void testControllerShowCustomFields() {
+        helplightning.HLConfigurationController c = new helplightning.HLConfigurationController();
+
+        // defaults to off
+        System.assertEquals(false, c.showCustomFields);
+
+        c.config.put('enterpriseId', '1');
+        c.config.put('privateKey', HLConfigurationControllerTest.privateKey);
+        c.showCustomFields = true;
+        c.save();
+
+        c = new helplightning.HLConfigurationController();
+        System.assertEquals(true, c.showCustomFields);
+        System.assertEquals(true, helplightning.HLConfiguration.getShowCustomFields());
+
+        // the existing checkboxes are unaffected
+        System.assertEquals(false, c.createEvents);
+        System.assertEquals(false, c.saveAttachments);
+
+        c.showCustomFields = false;
+        c.save();
+
+        c = new helplightning.HLConfigurationController();
+        System.assertEquals(false, c.showCustomFields);
+        System.assertEquals(false, helplightning.HLConfiguration.getShowCustomFields());
+    }
 }

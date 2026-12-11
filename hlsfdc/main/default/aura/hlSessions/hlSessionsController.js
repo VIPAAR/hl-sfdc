@@ -26,10 +26,22 @@
                 return
             }
 
+            // show tabs only after both the contact data and the
+            //  Start a Call settings are known, so the view doesn't
+            //  switch modes after rendering.
+            var pendingLoads = 2;
+            var showTabsWhenReady = function() {
+                pendingLoads--;
+                if (pendingLoads === 0) {
+                    component.set("v.showTabs", true);
+                }
+            };
+
+            helper.checkStartCallSettings(component, helper, showTabsWhenReady);
+
             // get our record
             helper.getContactForRecord(component, helper, function(response) {
-                // show tabs after parent has checked for contact data
-                component.set("v.showTabs", true);
+                showTabsWhenReady();
 
                 // get any calls associated with this record, and
                 //  begin polling if necessary.
@@ -63,6 +75,10 @@
         //  if the user navigated away, while a Help Lightning call
         //  was in progress, this may linger.
         helper.removeMessageHandler(component);
+    },
+
+    closeModal : function(component, event, helper) {
+        helper.pollCalls(component, helper);
     },
 
     clickCall : function(component, event, helper) {
@@ -162,7 +178,7 @@
             }
         });
 
-        $A.enqueueAction(action);
+        helper.enqueueInviteAction(component, action, "Failed to send invite.");
     },
 
     clickCreateOneTimeUseLink : function(component, event, helper) {
@@ -269,7 +285,7 @@
             }
         });
 
-        $A.enqueueAction(action);
+        helper.enqueueInviteAction(component, action, "Failed to create invite link.");
     },
 
     clickOpenChat : function(component, event, helper) {

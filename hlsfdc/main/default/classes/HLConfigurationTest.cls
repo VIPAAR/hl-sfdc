@@ -66,6 +66,21 @@ private class HLConfigurationTest {
     }
 
     @isTest
+    static void testShowCustomFields() {
+        // defaults to off, even without a config
+        System.assertEquals(false, helplightning.HLConfiguration.getShowCustomFields());
+
+        createConfig();
+        System.assertEquals(false, helplightning.HLConfiguration.getShowCustomFields());
+
+        helplightning__Help_Lightning_Config__c config = helplightning__Help_Lightning_Config__c.getOrgDefaults();
+        config.helplightning__Show_Custom_Fields__c = true;
+        upsert config helplightning__Help_Lightning_Config__c.Id;
+
+        System.assertEquals(true, helplightning.HLConfiguration.getShowCustomFields());
+    }
+
+    @isTest
     static void testSettingLoginOverride() {
         Profile p = [SELECT Id FROM Profile WHERE Name='Standard User'];
         User u1 = new User(Alias = 'user1', Email='user1@helplightning.com',

@@ -1,67 +1,186 @@
 import { api } from 'lwc';
 import LightningModal from 'lightning/modal';
 
+/**
+ * Initial values match helplightning-web customFieldValues.js:
+ * stored workbox.fields win, then the field default, then a type default.
+ * Boolean false is a real value. Hidden fields stay out of the form and are
+ * sent back unchanged from storedValues.
+ */
+function cloneValue(value) {
+  return Array.isArray(value) ? [...value] : value;
+}
+
+function normalizeStored(stored) {
+  if (!stored) {
+    return undefined;
+  }
+  const raw = stored.value;
+  if (stored.fieldType === 'LIST') {
+    if (stored.multiSelect !== true && Array.isArray(raw)) {
+      const first = raw[0];
+      if (first == null) {
+        return null;
+      }
+      return typeof first === 'object' ? first.id : first;
+    }
+    if (stored.multiSelect === true && Array.isArray(raw)) {
+      return raw.map((item) => (item && typeof item === 'object' ? item.id : item));
+    }
+    return raw;
+  }
+  if (stored.fieldType === 'BOOLEAN') {
+    return raw === true || raw === false ? raw : undefined;
+  }
+  return raw;
+}
+
+function defaultFor(field) {
+  if (field.defaultValue !== undefined && field.defaultValue !== null) {
+    if (field.type === 'LIST' && field.multiSelect === true && Array.isArray(field.defaultValue)) {
+      return field.defaultValue.map((item) => (item && typeof item === 'object' ? item.id : item));
+    }
+    if (field.type === 'LIST' && field.multiSelect !== true && Array.isArray(field.defaultValue) && field.defaultValue.length > 0) {
+      const first = field.defaultValue[0];
+      return first && typeof first === 'object' ? first.id : first;
+    }
+    return field.defaultValue;
+  }
+  if (field.type === 'BOOLEAN') {
+    return false;
+  }
+  if (field.type === 'TEXT') {
+    return '';
+  }
+  if (field.type === 'LIST') {
+    return field.multiSelect === true ? [] : null;
+  }
+  return undefined;
+}
+
+function isBlocking(field) {
+  if (!field.required || field.isBoolean) {
+    return false;
+  }
+  if (field.isMultiList) {
+    return !Array.isArray(field.value) || field.value.length === 0;
+  }
+  return field.value === null || field.value === undefined || field.value === '';
+}
+
 export default class HlCloseWorkbox extends LightningModal {
   _workboxInfo;
-  
+
   @api
   get workboxInfo() {
     return this._workboxInfo;
   }
   set workboxInfo(value) {
-    if (value && value.customFields) {
-      // since LWC returns proxy objects, we have to create a new array via the spread operator in order to reverse it
-      const orderedCustomFields = value.customFields ? [...value.customFields].reverse() : [];
-      // this seems hacky, but LWC doesn't allow expressions in the template
-      // to get around this, we can add a new property to the data object
-      const resp = {
-        ...value,
-        customFields: orderedCustomFields.map((cf) => ({
-          ...cf,
-          value: null,
-          required: cf.mandatory === "MANDATORY_ON_CREATION" || cf.mandatory === "MANDATORY_ON_CLOSE",
-          isText: cf.type === "TEXT",
-          isBoolean: cf.type === "BOOLEAN",
-          isList: cf.type === "LIST" && cf.multiSelect === false,
-          isMultiList: cf.type === "LIST" && cf.multiSelect === true,
-        }))
-      };
-      this._workboxInfo = resp;
+    if (!value || !value.customFields) {
+      return;
     }
+
+    const storedValues = {};
+    (value.fieldValues || []).forEach((stored) => {
+      const normalized = normalizeStored(stored);
+      if (stored && stored.id != null && normalized !== undefined) {
+        storedValues[stored.id] = cloneValue(normalized);
+      }
+    });
+
+    const customFields = [...value.customFields]
+      .filter((field) => field.hidden !== true && (field.type === 'TEXT' || field.type === 'BOOLEAN' || field.type === 'LIST'))
+      .sort((a, b) => (a.orderIndex || 0) - (b.orderIndex || 0))
+      .map((field) => {
+        let fieldValue = storedValues[field.id];
+        if (fieldValue === undefined || (field.type === 'BOOLEAN' && fieldValue === null)) {
+          fieldValue = defaultFor(field);
+        }
+        fieldValue = cloneValue(fieldValue);
+        const isMultiList = field.type === 'LIST' && field.multiSelect === true;
+        const selected = new Set((Array.isArray(fieldValue) ? fieldValue : []).map((item) => Number(item)));
+        return {
+          ...field,
+          value: fieldValue,
+          initialValue: cloneValue(fieldValue),
+          hint: field.fieldHint || field.hint || field.description || '',
+          required: field.mandatory === 'MANDATORY_ON_CREATION' || field.mandatory === 'MANDATORY_ON_CLOSE',
+          isText: field.type === 'TEXT',
+          isBoolean: field.type === 'BOOLEAN',
+          isChecked: field.type === 'BOOLEAN' && fieldValue === true,
+          isList: field.type === 'LIST' && !isMultiList,
+          isMultiList,
+          displayValue: !isMultiList && field.type === 'LIST' && fieldValue != null && fieldValue !== '' ? String(fieldValue) : '',
+          listOptions: (field.options || []).map((option) => ({
+            label: option.label,
+            value: String(option.value)
+          })),
+          multiOptions: (field.options || []).map((option) => ({
+            label: option.label,
+            value: option.value,
+            selected: selected.has(Number(option.value))
+          }))
+        };
+      });
+
+    this._workboxInfo = {
+      ...value,
+      storedValues,
+      customFields
+    };
   }
 
   @api
   get isSaveDisabled() {
-    return this.workboxInfo?.customFields?.some((cf) => cf.required && !cf.value);
+    return this.workboxInfo?.customFields?.some((field) => isBlocking(field));
+  }
+
+  handleClose() {
+    this.close();
+  }
+
+  updateField(index, changes) {
+    const customFields = [...this._workboxInfo.customFields];
+    customFields[index] = { ...customFields[index], ...changes };
+    this._workboxInfo = { ...this._workboxInfo, customFields };
   }
 
   handleInputChange(event) {
-    let clone = [...this.workboxInfo.customFields];
-    clone[event.target.dataset.index].value = event.detail.value;
-    this._workboxInfo = { ...this._workboxInfo, customFields: clone };
+    this.updateField(Number(event.target.dataset.index), {
+      value: event.detail.value
+    });
   }
 
   handleCheckChange(event) {
-    let clone = [...this.workboxInfo.customFields];
-    clone[event.target.dataset.index].value = event.target.checked;
-    this._workboxInfo = { ...this.workboxInfo, customFields: clone };
+    this.updateField(Number(event.target.dataset.index), {
+      value: event.target.checked,
+      isChecked: event.target.checked
+    });
   }
 
   handleSelectChange(event) {
-    let clone = [...this.workboxInfo.customFields];
-    clone[event.target.dataset.index].value = parseInt(event.detail.value);
-    this._workboxInfo = { ...this.workboxInfo, customFields: clone };
+    const raw = event.detail.value;
+    this.updateField(Number(event.target.dataset.index), {
+      value: raw ? parseInt(raw, 10) : null,
+      displayValue: raw || ''
+    });
   }
 
   handleMultiSelectChange(event) {
     const selectedOptions = [];
-    event.detail.data.forEach((i) => {
-      if (i.selected) {
-        selectedOptions.push(i.value);
+    event.detail.data.forEach((item) => {
+      if (item.selected) {
+        selectedOptions.push(item.value);
       }
     });
-    let clone = [...this.workboxInfo.customFields];
-    clone[event.detail.index].value = selectedOptions;
-    this._workboxInfo = { ...this.workboxInfo, customFields: clone };
+    const selected = new Set(selectedOptions.map((item) => Number(item)));
+    const current = this._workboxInfo.customFields[event.detail.index];
+    this.updateField(event.detail.index, {
+      value: selectedOptions,
+      multiOptions: (current.multiOptions || []).map((option) => ({
+        ...option,
+        selected: selected.has(Number(option.value))
+      }))
+    });
   }
-} 
+}

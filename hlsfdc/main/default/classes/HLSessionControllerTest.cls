@@ -2483,4 +2483,290 @@ private class HLSessionControllerTest {
             return response;
         }
     }
+
+    /**
+     * Mock for the enterprise info used by getStartCallSettings
+     */
+    class StartCallSettingsMocker implements HttpCalloutMock {
+        private String mode;
+
+        public StartCallSettingsMocker(String mode) {
+            this.mode = mode;
+        }
+
+        public HTTPResponse respond(HTTPRequest req) {
+            URL endpoint = new URL(req.getEndpoint());
+            HttpResponse response = new HttpResponse();
+            response.setHeader('Content-Type', 'application/json');
+
+            if (mode == 'exception') {
+                throw new CalloutException('Simulated callout failure');
+            }
+
+            if (req.getMethod() == 'GET' && endpoint.getPath() == '/api/v1r1/enterprise' && mode != 'error') {
+                List<Object> features = new List<Object>{
+                    new Map<String,Object>{ 'var' => 'help_threads' }
+                };
+                if (mode == 'on') {
+                    features.add(new Map<String,Object>{ 'var' => 'call_launchpad' });
+                }
+                response.setStatusCode(200);
+                response.setBody(JSON.serialize(new Map<String,Object>{
+                    'id' => 1,
+                    'features' => features
+                }));
+            } else {
+                response.setStatusCode(500);
+            }
+
+            return response;
+        }
+    }
+
+    static Map<String,Object> runGetStartCallSettings(String mode, Boolean showCustomFields) {
+        helplightning__Help_Lightning_Config__c config = helplightning__Help_Lightning_Config__c.getOrgDefaults();
+        config.helplightning__Show_Custom_Fields__c = showCustomFields;
+        upsert config helplightning__Help_Lightning_Config__c.Id;
+
+        User u = [SELECT Id from User WHERE UserName='test-user@helplightning.com' LIMIT 1];
+        Map<String,Object> result;
+
+        Test.startTest();
+        Test.setMock(HttpCalloutMock.class, new StartCallSettingsMocker(mode));
+        System.RunAs(u) {
+            result = helplightning.HLSessionController.getStartCallSettings();
+        }
+        Test.stopTest();
+
+        return result;
+    }
+
+    @isTest
+    static void testGetStartCallSettingsEnabled() {
+        Map<String,Object> result = runGetStartCallSettings('on', true);
+        System.assertEquals(true, result.get('startCallMode'));
+        System.assertEquals(true, result.get('showCustomFields'));
+    }
+
+    @isTest
+    static void testGetStartCallSettingsEnabledWithoutCustomFields() {
+        Map<String,Object> result = runGetStartCallSettings('on', false);
+        System.assertEquals(true, result.get('startCallMode'));
+        System.assertEquals(false, result.get('showCustomFields'));
+    }
+
+    @isTest
+    static void testGetStartCallSettingsDisabled() {
+        Map<String,Object> result = runGetStartCallSettings('off', true);
+        System.assertEquals(false, result.get('startCallMode'));
+        System.assertEquals(true, result.get('showCustomFields'));
+    }
+
+    @isTest
+    static void testGetStartCallSettingsDisabledWithoutCustomFields() {
+        Map<String,Object> result = runGetStartCallSettings('off', false);
+        System.assertEquals(false, result.get('startCallMode'));
+        System.assertEquals(false, result.get('showCustomFields'));
+    }
+
+    @isTest
+    static void testGetStartCallSettingsErrorResponse() {
+        Map<String,Object> result = runGetStartCallSettings('error', false);
+        System.assertEquals(false, result.get('startCallMode'));
+        System.assertEquals(false, result.get('showCustomFields'));
+    }
+
+    @isTest
+    static void testGetStartCallSettingsCalloutException() {
+        Map<String,Object> result = runGetStartCallSettings('exception', true);
+        System.assertEquals(false, result.get('startCallMode'));
+        System.assertEquals(true, result.get('showCustomFields'));
+    }
+
+    @isTest
+    static void testGetStartCallSettingsMissingConfig() {
+        helplightning__Help_Lightning_Config__c config = helplightning__Help_Lightning_Config__c.getOrgDefaults();
+        delete config;
+
+        Map<String,Object> result;
+        Test.startTest();
+        Test.setMock(HttpCalloutMock.class, new StartCallSettingsMocker('on'));
+        result = helplightning.HLSessionController.getStartCallSettings();
+        Test.stopTest();
+
+        System.assertEquals(false, result.get('startCallMode'));
+        System.assertEquals(false, result.get('showCustomFields'));
+    }
+
+    /**
+     * Tracks reopen calls made against the ClosedWorkboxMocker
+     */
+    static Integer reopenCalls = 0;
+
+    /**
+     * When true, the ClosedWorkboxMocker fails the reopen call.
+     */
+    static Boolean failReopen = false;
+
+    /**
+     * Mock where the record's existing workbox has been closed
+     */
+    class ClosedWorkboxMocker implements HttpCalloutMock {
+        public HTTPResponse respond(HTTPRequest req) {
+            URL endpoint = new URL(req.getEndpoint());
+            String path = endpoint.getPath();
+            HttpResponse response = new HttpResponse();
+            response.setHeader('Content-Type', 'application/json');
+
+            if (req.getMethod() == 'GET' && path.startsWith('/api/v1/enterprise/users')) {
+                Map<String, Object> result = new Map<String, Object>();
+                result.put('total_entries', 1);
+                result.put('entries', new List<Object> {
+                    new Map<String,Object>{
+                        'id' => 234,
+                        'name' => 'Support',
+                        'username' => 'support',
+                        'active' => true,
+                        'token' => 'user-token-123',
+                        'avatar' => new Map<String,String>{
+                            'original' => '/path/to/avatar.jpg',
+                            'thumb' => '/path/to/avatar-thumb.jpg'
+                        }
+                    }
+                });
+                response.setStatusCode(200);
+                response.setBody(JSON.serialize(result));
+            } else if (req.getMethod() == 'GET' && path.startsWith('/api/v1r1/workboxes/')) {
+                Map<String,Object> result = new Map<String,Object>{
+                    'id' => 12345,
+                    'token' => 'workbox-token-123',
+                    'status' => 'CLOSED',
+                    'title' => 'Test',
+                    'ticketFieldsFull' => new List<Object>(),
+                    'fields' => new List<Object>(),
+                    'participants' => new List<Object>(),
+                    'guests' => new List<Object>()
+                };
+                response.setStatusCode(200);
+                response.setBody(JSON.serialize(result));
+            } else if (req.getMethod() == 'POST' && path.startsWith('/api/v1r1/workbox/reopen')) {
+                if (HLSessionControllerTest.failReopen) {
+                    response.setStatusCode(500);
+                    response.setBody('{}');
+                    return response;
+                }
+                HLSessionControllerTest.reopenCalls++;
+                response.setStatusCode(200);
+                response.setBody('{}');
+            } else if (req.getMethod() == 'POST' && path.startsWith('/api/v1r1/workbox/invite/silent')) {
+                response.setStatusCode(200);
+                response.setBody(JSON.serialize(new Map<String,Object>{
+                    'link' => 'https://short.link/workbox12345'
+                }));
+            } else if (req.getMethod() == 'POST' && path.startsWith('/api/v1r1/workbox/invite')) {
+                response.setStatusCode(200);
+                response.setBody('{}');
+            } else {
+                response.setStatusCode(500);
+            }
+
+            return response;
+        }
+    }
+
+    static Id insertClosedWorkboxForCase() {
+        Id caseId = [SELECT Id from Case WHERE Subject = 'Case 1' LIMIT 1].Id;
+        insert new helplightning__HLWorkbox__c(
+            helplightning__Case__c = caseId,
+            helplightning__Workbox_Id__c = 12345
+        );
+        return caseId;
+    }
+
+    @isTest
+    static void testSendOneTimeUseLinkReopensClosedWorkbox() {
+        HLSessionControllerTest.failReopen = false;
+        Id caseId = insertClosedWorkboxForCase();
+        User u = [SELECT Id from User WHERE UserName='test-user@helplightning.com' LIMIT 1];
+
+        Test.startTest();
+        Test.setMock(HttpCalloutMock.class, new ClosedWorkboxMocker());
+        Map<String,Object> result;
+        System.RunAs(u) {
+            result = helplightning.HLSessionController.sendOneTimeUseLink('Guest', 'guest@helplightning.com', '', '', 'Case', caseId);
+        }
+        Test.stopTest();
+
+        System.assertNotEquals(null, result);
+        System.assertEquals(12345, result.get('workboxId'));
+        System.assertEquals(1, reopenCalls, 'Closed workbox should be reopened before inviting');
+    }
+
+    @isTest
+    static void testSendOneTimeUseLinkStopsWhenReopenFails() {
+        HLSessionControllerTest.failReopen = true;
+        Id caseId = insertClosedWorkboxForCase();
+        User u = [SELECT Id from User WHERE UserName='test-user@helplightning.com' LIMIT 1];
+
+        Boolean threw = false;
+        Test.startTest();
+        Test.setMock(HttpCalloutMock.class, new ClosedWorkboxMocker());
+        System.RunAs(u) {
+            try {
+                helplightning.HLSessionController.sendOneTimeUseLink('Guest', 'guest@helplightning.com', '', '', 'Case', caseId);
+            } catch (AuraHandledException e) {
+                threw = true;
+            }
+        }
+        Test.stopTest();
+
+        System.assertEquals(true, threw, 'Invite should stop when reopen fails');
+        System.assertEquals(0, reopenCalls, 'A failed reopen is not a successful reopen');
+    }
+
+    @isTest
+    static void testCreateOneTimeUseLinkReopensClosedWorkbox() {
+        HLSessionControllerTest.failReopen = false;
+        Id caseId = insertClosedWorkboxForCase();
+        User u = [SELECT Id from User WHERE UserName='test-user@helplightning.com' LIMIT 1];
+
+        Test.startTest();
+        Test.setMock(HttpCalloutMock.class, new ClosedWorkboxMocker());
+        Map<String,Object> result;
+        System.RunAs(u) {
+            result = helplightning.HLSessionController.createOneTimeUseLink('Case', caseId);
+        }
+        Test.stopTest();
+
+        System.assertNotEquals(null, result);
+        System.assertEquals('https://short.link/workbox12345', result.get('link'));
+        System.assertEquals(1, reopenCalls, 'Closed workbox should be reopened before creating a link');
+    }
+
+    /**
+     * The Help Thread panel relies on closed workboxes staying closed,
+     *  so the shared workbox lookups must never reopen them.
+     */
+    @isTest
+    static void testHelpThreadMethodsLeaveClosedWorkboxClosed() {
+        Id caseId = insertClosedWorkboxForCase();
+        User u = [SELECT Id from User WHERE UserName='test-user@helplightning.com' LIMIT 1];
+
+        Test.startTest();
+        Test.setMock(HttpCalloutMock.class, new ClosedWorkboxMocker());
+        System.RunAs(u) {
+            Map<String,Object> initResult = helplightning.HLSessionController.initWorkbox('Case', caseId);
+            System.assertNotEquals(null, initResult);
+            System.assertEquals(false, initResult.get('isNew'));
+
+            Map<String,Object> chatInfo = helplightning.HLSessionController.getOpenChatInfo('Case', caseId);
+            System.assertNotEquals(null, chatInfo);
+
+            HLModelWorkboxDetails details = helplightning.HLSessionController.getWorkboxDetails('Case', caseId);
+            System.assertEquals('CLOSED', details.status);
+        }
+        Test.stopTest();
+
+        System.assertEquals(0, reopenCalls, 'Help Thread methods must not reopen a closed workbox');
+    }
 }

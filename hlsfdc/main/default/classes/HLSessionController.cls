@@ -7,6 +7,8 @@
  * https://helplightning.com
  */
 public with sharing class HLSessionController {
+    private static final String START_CALL_FEATURE = 'call_launchpad';
+
     /**
      * Return a specific record based on
      *  a type and an id.
@@ -444,6 +446,39 @@ public with sharing class HLSessionController {
         }
     }
 
+    /**
+     * Get the settings that control the simplified "Start a Call" view.
+     *  - startCallMode: the workspace has the Start a Call workflow
+     *    (call_launchpad) enabled in Help Lightning.
+     *  - showCustomFields: the admin wants custom fields shown at the
+     *    end of a call in Salesforce.
+     * Any failure falls back to the standard Help Thread view.
+     */
+    @AuraEnabled
+    public static Map<String,Object> getStartCallSettings() {
+        Boolean startCallMode = false;
+        Boolean showCustomFields = false;
+
+        try {
+            String token = HLTokenHelper.getToken();
+            List<String> features = helplightning.HLGaldrClient.getEnterpriseFeatures(token);
+            startCallMode = features.contains(START_CALL_FEATURE);
+        } catch (Exception e) {
+            System.debug('getStartCallSettings: unable to load enterprise features: ' + e.getMessage());
+        }
+
+        try {
+            showCustomFields = helplightning.HLConfiguration.getShowCustomFields();
+        } catch (Exception e) {
+            System.debug('getStartCallSettings: unable to load configuration: ' + e.getMessage());
+        }
+
+        Map<String,Object> result = new Map<String,Object>();
+        result.put('startCallMode', startCallMode);
+        result.put('showCustomFields', showCustomFields);
+        return result;
+    }
+
     @AuraEnabled
     public static HLModelWorkboxDetails getWorkboxByCallId(String callId) {
         try {
@@ -535,6 +570,13 @@ public with sharing class HLSessionController {
 
             Integer workboxId = (Integer)workboxInfo.get('workboxId');
             Boolean isNew = (Boolean)workboxInfo.get('isNew');
+            // Start a Call calls this in its own transaction, then invites.
+            // If the new workbox was not linked to the record, stop here so
+            //  the follow-up invite does not create a second workbox.
+            if (isNew == true && workboxInfo.get('linked') == false) {
+                System.debug('Workbox was created but not linked to the record');
+                return null;
+            }
 
             Map<String,Object> result = new Map<String,Object>();
             result.put('workboxId', workboxId);
@@ -908,6 +950,10 @@ public with sharing class HLSessionController {
             Boolean isNew = (Boolean)workboxInfo.get('isNew');
             System.debug('Using workbox id=' + workboxId + ' (isNew=' + isNew + ')');
 
+            if (!isNew) {
+                reopenWorkboxIfClosed(userToken, workboxId, workboxToken);
+            }
+
             // Call silent invite with the workbox token to get the guest link
             Map<String,Object> inviteResponse = helplightning.HLGaldrClient.createWorkboxInviteSilent(workboxToken, 'Guest');
             if (inviteResponse == null) {
@@ -980,6 +1026,10 @@ public with sharing class HLSessionController {
             Boolean isNew = (Boolean)workboxInfo.get('isNew');
             System.debug('Using workbox id=' + workboxId + ' (isNew=' + isNew + ')');
 
+            if (!isNew) {
+                reopenWorkboxIfClosed(userToken, workboxId, workboxToken);
+            }
+
             // Send the invite using the workbox token
             Map<String,Object> inviteResult = helplightning.HLGaldrClient.sendWorkboxInvite(workboxToken, otherUsersEmail, otherUsersPhone, otherUsersName);
             if (inviteResult == null) {
@@ -1004,6 +1054,33 @@ public with sharing class HLSessionController {
     }
 
     /** Private Helper Functions **/
+
+    /**
+     * Reopen a reused workbox if it has been closed, so that new
+     *  Start a Call invites can be sent to it.
+     * Only used by the Start a Call invite flows; the Help Thread
+     *  panel relies on closed workboxes staying closed.
+     */
+    private static void reopenWorkboxIfClosed(String userToken, Integer workboxId, String workboxToken) {
+        helplightning.HLModelWorkboxDetails details = helplightning.HLGaldrClient.getWorkboxById(userToken, workboxId);
+        // A missing status read, or a failed reopen, must not continue into
+        //  the invite. The thread may still be closed.
+        if (details == null) {
+            throw reopenFailed();
+        }
+        if (details.status == 'CLOSED') {
+            System.debug('Reopening closed workbox id=' + workboxId);
+            if (helplightning.HLGaldrClient.reopenWorkbox(workboxToken) != true) {
+                throw reopenFailed();
+            }
+        }
+    }
+
+    private static AuraHandledException reopenFailed() {
+        AuraHandledException err = new AuraHandledException('Failed to reopen the Help Thread.');
+        err.setMessage('Failed to reopen the Help Thread.');
+        return err;
+    }
 
     /**
      * Validate sObjectName input to prevent injection attacks.
@@ -1176,12 +1253,19 @@ public with sharing class HLSessionController {
         Integer workboxId = (Integer)workbox.get('id');
         String workboxToken = (String)workbox.get('token');
 
-        // Save the workbox record to link it to the Case/WorkOrder
-        saveWorkboxRecord(sObjectName, recordId, workboxId);
+        // The invite can still use this workbox in the same transaction
+        //  when the running user cannot insert the link. initWorkbox
+        //  treats linked=false as failure so a later transaction does
+        //  not create a second workbox.
+        Boolean linked = saveWorkboxRecord(sObjectName, recordId, workboxId) != null;
+        if (!linked) {
+            System.debug('Failed to save workbox record for workbox id=' + workboxId);
+        }
 
         result.put('workboxId', workboxId);
         result.put('workboxToken', workboxToken);
         result.put('isNew', true);
+        result.put('linked', linked);
         return result;
     }
 

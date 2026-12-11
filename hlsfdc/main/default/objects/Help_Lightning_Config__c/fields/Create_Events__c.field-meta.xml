@@ -2,7 +2,7 @@
 <CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
     <fullName>Create_Events__c</fullName>
     <externalId>false</externalId>
-    <label>Create Calendar Events from Calls</label>
+    <label>Create calendar events from calls</label>
     <defaultValue>false</defaultValue>
     <trackTrending>false</trackTrending>
     <type>Checkbox</type>
