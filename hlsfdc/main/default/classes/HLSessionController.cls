@@ -570,6 +570,13 @@ public with sharing class HLSessionController {
 
             Integer workboxId = (Integer)workboxInfo.get('workboxId');
             Boolean isNew = (Boolean)workboxInfo.get('isNew');
+            // Start a Call calls this in its own transaction, then invites.
+            // If the new workbox was not linked to the record, stop here so
+            //  the follow-up invite does not create a second workbox.
+            if (isNew == true && workboxInfo.get('linked') == false) {
+                System.debug('Workbox was created but not linked to the record');
+                return null;
+            }
 
             Map<String,Object> result = new Map<String,Object>();
             result.put('workboxId', workboxId);
@@ -1246,17 +1253,19 @@ public with sharing class HLSessionController {
         Integer workboxId = (Integer)workbox.get('id');
         String workboxToken = (String)workbox.get('token');
 
-        // Save the workbox record to link it to the Case/WorkOrder.
-        // If the link is not saved, stop. The follow-up invite would not
-        //  find this workbox and would create a second one.
-        if (saveWorkboxRecord(sObjectName, recordId, workboxId) == null) {
+        // The invite can still use this workbox in the same transaction
+        //  when the running user cannot insert the link. initWorkbox
+        //  treats linked=false as failure so a later transaction does
+        //  not create a second workbox.
+        Boolean linked = saveWorkboxRecord(sObjectName, recordId, workboxId) != null;
+        if (!linked) {
             System.debug('Failed to save workbox record for workbox id=' + workboxId);
-            return null;
         }
 
         result.put('workboxId', workboxId);
         result.put('workboxToken', workboxToken);
         result.put('isNew', true);
+        result.put('linked', linked);
         return result;
     }
 
