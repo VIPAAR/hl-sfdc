@@ -54,6 +54,65 @@
     },
 
     /**
+     * Load the Start a Call settings (workspace call_launchpad
+     *  feature and the show custom fields admin setting).
+     * Any failure keeps the standard Help Thread view and never
+     *  surfaces an error to the user.
+     */
+    checkStartCallSettings : function(component, helper, callback) {
+        var action = component.get("c.getStartCallSettings");
+        action.setCallback(this, function(response) {
+            var startCallMode = false;
+            var showCustomFields = false;
+
+            var state = response.getState();
+            var result = response.getReturnValue();
+            if (component.isValid() && state == "SUCCESS" && result) {
+                startCallMode = result.startCallMode === true;
+                showCustomFields = result.showCustomFields === true;
+            } else {
+                console.log("HL::checkStartCallSettings failed, using Help Thread view:", state);
+            }
+
+            if (component.isValid()) {
+                component.set("v.startCallMode", startCallMode);
+                component.set("v.showCustomFields", showCustomFields);
+            }
+
+            callback();
+        });
+
+        $A.enqueueAction(action);
+    },
+
+    /**
+     * Open the end of call custom fields modal for this record's
+     *  Help Thread. Only used by the Start a Call view.
+     * Skips the modal when the thread has no custom fields.
+     */
+    openCustomFieldsModal : function(component, helper) {
+        var action = component.get("c.getWorkboxDetails");
+        action.setParams({
+            "sObjectName": component.get("v.sObjectName"),
+            "recordId": component.get("v.recordId")
+        });
+        action.setCallback(this, function(response) {
+            var state = response.getState();
+            var result = response.getReturnValue();
+            if (component.isValid() && state == "SUCCESS" && result) {
+                if (result.customFields && result.customFields.length > 0) {
+                    component.set("v.workboxInfo", result);
+                    component.set("v.isModalOpen", true);
+                }
+            } else {
+                console.error("HL::openCustomFieldsModal failed:", state, response.getError());
+            }
+        });
+
+        $A.enqueueAction(action);
+    },
+
+    /**
      * Initialize the workbox for this Case/WorkOrder.
      * Creates a new workbox if one doesn't already exist.
      */
@@ -193,8 +252,11 @@
                 }
             } else if (message.type === 'CALL_DISCONNECTED') {
                 console.log("HL::messageHandler - CALL_DISCONNECTED received");
-                // Keep popup open and skip Salesforce call-end modal flow.
-                // Help Thread close/custom-field handling now lives in the HL popup.
+                if (component.get("v.startCallMode")) {
+                    helper.handleStartCallEnded(component, helper);
+                }
+                // Otherwise keep popup open and skip Salesforce call-end modal flow.
+                // Help Thread close/custom-field handling lives in the HL popup.
             } else if (message.type === 'CHAT_PHOTO_ADDED') {
                 helper.saveChatPhotos(component, helper, [message]);
             } else if (message.type === 'CHAT_PHOTOS_SYNC') {
@@ -202,6 +264,31 @@
             } else {
                 console.log("HL::messageHandler - unrecognized message type:", message.type);
             }
+        }
+    },
+
+    /**
+     * End of call handling for the Start a Call view: close the
+     *  popup, refresh the call timeline, and optionally show the
+     *  custom fields modal.
+     */
+    handleStartCallEnded : function(component, helper) {
+        helper.removeMessageHandler(component);
+
+        var callWindow = component.get("v.callWindow");
+        if (callWindow) {
+            setTimeout($A.getCallback(function() {
+                callWindow.close();
+                if (component.isValid()) {
+                    component.set("v.callWindow", null);
+                }
+            }), 2000);
+        }
+
+        helper.pollCalls(component, helper);
+
+        if (component.get("v.showCustomFields")) {
+            helper.openCustomFieldsModal(component, helper);
         }
     },
 

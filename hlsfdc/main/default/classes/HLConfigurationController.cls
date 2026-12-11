@@ -12,6 +12,7 @@ public with sharing class HLConfigurationController {
     public Map<String,String> config { get; set; }
     public Boolean createEvents { get; set; }
     public Boolean saveAttachments { get; set; }
+    public Boolean showCustomFields { get; set; }
     public Boolean hasSiteKey { get; set; }
     public String environment { get; set; }
     public Boolean isConfigured { get; set; }
@@ -44,6 +45,7 @@ public with sharing class HLConfigurationController {
         environment = (hlConfig.helplightning__Environment__c != null) ? hlConfig.helplightning__Environment__c : 'US';
         createEvents = hlConfig.helplightning__Create_Events__c;
         saveAttachments = hlConfig.helplightning__Save_Attachments__c;
+        showCustomFields = hlConfig.helplightning__Show_Custom_Fields__c;
         hasSiteKey = hlConfig.helplightning__Has_Site_Key__c;
     }
 
@@ -81,6 +83,7 @@ public with sharing class HLConfigurationController {
 
         hlConfig.helplightning__Create_Events__c = createEvents;
         hlConfig.helplightning__Save_Attachments__c = saveAttachments;
+        hlConfig.helplightning__Show_Custom_Fields__c = showCustomFields;
         hlConfig.helplightning__Environment__c = environment;
 
         // save

@@ -1,0 +1,58 @@
+<template>
+    <div class="start-call-container slds-p-horizontal_small slds-p-bottom_small slds-p-top_x-small">
+        <div class="slds-p-around_small">
+            <div class="start-call-header slds-m-bottom_x-small">
+                <span class="slds-form-element__label start-call-label">Start a Call</span>
+                <lightning-helptext
+                    class="start-call-help"
+                    content="Send a video call invite by email or text, or copy a link to share. The call starts as soon as you send it.">
+                </lightning-helptext>
+            </div>
+
+            <lightning-input
+                data-id="name"
+                label="Name"
+                value={name}
+                placeholder="Guest name (optional)"
+                onchange={handleNameChange}>
+            </lightning-input>
+
+            <div class="slds-grid slds-wrap slds-gutters_x-small slds-m-top_x-small">
+                <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-2">
+                    <lightning-input
+                        data-id="email"
+                        type="email"
+                        label="Email"
+                        value={email}
+                        onchange={handleEmailChange}>
+                    </lightning-input>
+                </div>
+                <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-2">
+                    <lightning-input
+                        data-id="phone"
+                        type="tel"
+                        label="Phone"
+                        value={phone}
+                        onchange={handlePhoneChange}>
+                    </lightning-input>
+                </div>
+            </div>
+
+            <div class="slds-grid slds-grid_align-end slds-m-top_small">
+                <lightning-button
+                    class="slds-m-right_x-small"
+                    label="Copy Link"
+                    icon-name="utility:link"
+                    onclick={handleCopyLink}>
+                </lightning-button>
+                <lightning-button
+                    label="Send Invite"
+                    variant="brand"
+                    icon-name="utility:video"
+                    disabled={isSendDisabled}
+                    onclick={handleSendInvite}>
+                </lightning-button>
+            </div>
+        </div>
+    </div>
+</template>

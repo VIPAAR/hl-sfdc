@@ -7,6 +7,8 @@
  * https://helplightning.com
  */
 public with sharing class HLSessionController {
+    private static final String START_CALL_FEATURE = 'call_launchpad';
+
     /**
      * Return a specific record based on
      *  a type and an id.
@@ -442,6 +444,39 @@ public with sharing class HLSessionController {
         } catch (helplightning.HLConfigurationException e) {
             throw new AuraHandledException('The Help Lightning component must be configured first.');
         }
+    }
+
+    /**
+     * Get the settings that control the simplified "Start a Call" view.
+     *  - startCallMode: the workspace has the Start a Call workflow
+     *    (call_launchpad) enabled in Help Lightning.
+     *  - showCustomFields: the admin wants custom fields shown at the
+     *    end of a call in Salesforce.
+     * Any failure falls back to the standard Help Thread view.
+     */
+    @AuraEnabled
+    public static Map<String,Object> getStartCallSettings() {
+        Boolean startCallMode = false;
+        Boolean showCustomFields = false;
+
+        try {
+            String token = HLTokenHelper.getToken();
+            List<String> features = helplightning.HLGaldrClient.getEnterpriseFeatures(token);
+            startCallMode = features.contains(START_CALL_FEATURE);
+        } catch (Exception e) {
+            System.debug('getStartCallSettings: unable to load enterprise features: ' + e.getMessage());
+        }
+
+        try {
+            showCustomFields = helplightning.HLConfiguration.getShowCustomFields();
+        } catch (Exception e) {
+            System.debug('getStartCallSettings: unable to load configuration: ' + e.getMessage());
+        }
+
+        Map<String,Object> result = new Map<String,Object>();
+        result.put('startCallMode', startCallMode);
+        result.put('showCustomFields', showCustomFields);
+        return result;
     }
 
     @AuraEnabled
@@ -908,6 +943,10 @@ public with sharing class HLSessionController {
             Boolean isNew = (Boolean)workboxInfo.get('isNew');
             System.debug('Using workbox id=' + workboxId + ' (isNew=' + isNew + ')');
 
+            if (!isNew) {
+                reopenWorkboxIfClosed(userToken, workboxId, workboxToken);
+            }
+
             // Call silent invite with the workbox token to get the guest link
             Map<String,Object> inviteResponse = helplightning.HLGaldrClient.createWorkboxInviteSilent(workboxToken, 'Guest');
             if (inviteResponse == null) {
@@ -980,6 +1019,10 @@ public with sharing class HLSessionController {
             Boolean isNew = (Boolean)workboxInfo.get('isNew');
             System.debug('Using workbox id=' + workboxId + ' (isNew=' + isNew + ')');
 
+            if (!isNew) {
+                reopenWorkboxIfClosed(userToken, workboxId, workboxToken);
+            }
+
             // Send the invite using the workbox token
             Map<String,Object> inviteResult = helplightning.HLGaldrClient.sendWorkboxInvite(workboxToken, otherUsersEmail, otherUsersPhone, otherUsersName);
             if (inviteResult == null) {
@@ -1004,6 +1047,20 @@ public with sharing class HLSessionController {
     }
 
     /** Private Helper Functions **/
+
+    /**
+     * Reopen a reused workbox if it has been closed, so that new
+     *  Start a Call invites can be sent to it.
+     * Only used by the Start a Call invite flows; the Help Thread
+     *  panel relies on closed workboxes staying closed.
+     */
+    private static void reopenWorkboxIfClosed(String userToken, Integer workboxId, String workboxToken) {
+        helplightning.HLModelWorkboxDetails details = helplightning.HLGaldrClient.getWorkboxById(userToken, workboxId);
+        if (details != null && details.status == 'CLOSED') {
+            System.debug('Reopening closed workbox id=' + workboxId);
+            helplightning.HLGaldrClient.reopenWorkbox(workboxToken);
+        }
+    }
 
     /**
      * Validate sObjectName input to prevent injection attacks.

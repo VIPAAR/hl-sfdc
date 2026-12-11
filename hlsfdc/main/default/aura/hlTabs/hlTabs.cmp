@@ -8,21 +8,34 @@
     <aura:attribute name="defaultPhone" type="String" default="" />
     <aura:attribute name="recordId" type="String" default="" />
     <aura:attribute name="sObjectName" type="String" default="" />
+    <aura:attribute name="startCallMode" type="Boolean" default="false" />
 
     <!-- register our callback event to use as callbacks for presses on buttons -->
     <aura:registerEvent name="onOpenChatClick" type="helplightning:hlOpenChatEvent" />
+    <aura:registerEvent name="onInviteClick" type="helplightning:hlInviteContactEvent" />
+    <aura:registerEvent name="onCopyLinkClick" type="helplightning:hlCopyLinkEvent" />
 
     <div class="slds-card__header slds-grid">
         <header class="slds-media slds-media_center slds-has-flexi-truncate">
             <c:hlLogo></c:hlLogo>
         </header>
     </div>
-    <c:hlHelpThread
-        recordId="{!v.recordId}"
-        sObjectName="{!v.sObjectName}"
-        contactName="{!v.defaultName}"
-        contactEmail="{!v.defaultEmail}"
-        contactPhone="{!v.defaultPhone}"
-        onopenchat="{!c.handleOpenChat}" />
+    <aura:if isTrue="{!v.startCallMode}">
+        <c:hlStartCall
+            contactName="{!v.defaultName}"
+            contactEmail="{!v.defaultEmail}"
+            contactPhone="{!v.defaultPhone}"
+            onsendinvite="{!c.handleSendInvite}"
+            oncopylink="{!c.handleCopyLink}" />
+        <aura:set attribute="else">
+            <c:hlHelpThread
+                recordId="{!v.recordId}"
+                sObjectName="{!v.sObjectName}"
+                contactName="{!v.defaultName}"
+                contactEmail="{!v.defaultEmail}"
+                contactPhone="{!v.defaultPhone}"
+                onopenchat="{!c.handleOpenChat}" />
+        </aura:set>
+    </aura:if>
 
 </aura:component>

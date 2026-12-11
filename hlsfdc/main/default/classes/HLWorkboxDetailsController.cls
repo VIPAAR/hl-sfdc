@@ -8,7 +8,7 @@
  */
 public with sharing class HLWorkboxDetailsController {
 
-  @AuraEnabled(cacheable=true)
+  @AuraEnabled
   public static Boolean updateWorkbox(HLModelUpdateWorkbox payload) {
       try {
           // use the workbox token to authenticate

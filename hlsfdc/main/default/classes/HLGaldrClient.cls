@@ -73,6 +73,45 @@ public class HLGaldrClient {
     }
 
     /**
+    * Get the list of enabled feature names for the enterprise
+    *  associated with an enterprise token.
+    */
+    public static List<String> getEnterpriseFeatures(String token) {
+      helplightning.HLEnvironment environment = new helplightning.HLEnvironment(helplightning.HLConfiguration.getEnvironment());
+      helplightning.HLRequest request = new helplightning.HLRequest(environment,
+                                                                    token,
+                                                                    '/v1r1/enterprise');
+      Object result = request.get();
+
+      List<String> features = new List<String>();
+      if (result == null) {
+        return features;
+      }
+
+      // Features may be returned as plain names, or as
+      //  objects keyed by 'var' (or 'name' with an 'enabled' flag).
+      List<Object> entries = (List<Object>)((Map<String,Object>)result).get('features');
+      if (entries == null) {
+        return features;
+      }
+      for (Object entry : entries) {
+        if (entry instanceof String) {
+          features.add((String)entry);
+        } else if (entry instanceof Map<String,Object>) {
+          Map<String,Object> f = (Map<String,Object>)entry;
+          if (f.get('enabled') == false) {
+            continue;
+          }
+          String featureName = (String)(f.get('var') != null ? f.get('var') : f.get('name'));
+          if (featureName != null) {
+            features.add(featureName);
+          }
+        }
+      }
+      return features;
+    }
+
+    /**
      * Search amongst all the Help Lightning users for
      *  a registered user with a specific email address.
      */
