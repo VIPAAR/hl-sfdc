@@ -32,7 +32,7 @@ export default class ButtonWrapper extends LightningElement {
     updateWorkbox({ payload: payload })
       .then((resp) => {
         const evt = new ShowToastEvent({
-          message: 'Help Thread Updated Successfully',
+          title: 'Help Thread Updated Successfully',
           variant: 'success',
         });
         this.dispatchEvent(evt);
@@ -60,7 +60,7 @@ export default class ButtonWrapper extends LightningElement {
     updateWorkbox({ payload: payload })
       .then((resp) => {
         const evt = new ShowToastEvent({
-          message: 'Help Thread Closed Successfully',
+          title: 'Help Thread Closed Successfully',
           variant: 'success',
         });
         this.dispatchEvent(evt);

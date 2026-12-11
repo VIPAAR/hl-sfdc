@@ -179,7 +179,7 @@
             }
         });
 
-        $A.enqueueAction(action);
+        helper.enqueueInviteAction(component, action, "Failed to send invite.");
     },
 
     clickCreateOneTimeUseLink : function(component, event, helper) {
@@ -286,7 +286,7 @@
             }
         });
 
-        $A.enqueueAction(action);
+        helper.enqueueInviteAction(component, action, "Failed to create invite link.");
     },
 
     clickOpenChat : function(component, event, helper) {

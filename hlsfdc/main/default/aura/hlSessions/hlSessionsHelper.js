@@ -139,6 +139,42 @@
     },
 
     /**
+     * Enqueue an invite action. In the Start a Call view, first make
+     *  sure the record has a workbox in its own transaction, since
+     *  Apex can't make the invite callout after saving a new
+     *  HLWorkbox__c record in the same transaction.
+     */
+    enqueueInviteAction : function(component, action, failureMessage) {
+        if (!component.get("v.startCallMode")) {
+            $A.enqueueAction(action);
+            return;
+        }
+
+        var initAction = component.get("c.initWorkbox");
+        initAction.setParams({
+            "sObjectName": component.get("v.sObjectName"),
+            "recordId": component.get("v.recordId")
+        });
+        initAction.setCallback(this, function(response) {
+            if (!component.isValid()) {
+                return;
+            }
+            if (response.getState() == "SUCCESS" && response.getReturnValue()) {
+                $A.enqueueAction(action);
+            } else {
+                console.error("HL::initWorkbox failed:", response.getError());
+                var toastEvent = $A.get("e.force:showToast");
+                toastEvent.setParams({
+                    "type": "error",
+                    "message": failureMessage
+                });
+                toastEvent.fire();
+            }
+        });
+        $A.enqueueAction(initAction);
+    },
+
+    /**
      * Check to see if this record has a valid contact.
      *
      * Calls the callback with a return value of either:
