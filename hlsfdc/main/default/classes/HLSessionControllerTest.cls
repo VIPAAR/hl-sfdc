@@ -2604,6 +2604,11 @@ private class HLSessionControllerTest {
     static Integer reopenCalls = 0;
 
     /**
+     * When true, the ClosedWorkboxMocker fails the reopen call.
+     */
+    static Boolean failReopen = false;
+
+    /**
      * Mock where the record's existing workbox has been closed
      */
     class ClosedWorkboxMocker implements HttpCalloutMock {
@@ -2645,6 +2650,11 @@ private class HLSessionControllerTest {
                 response.setStatusCode(200);
                 response.setBody(JSON.serialize(result));
             } else if (req.getMethod() == 'POST' && path.startsWith('/api/v1r1/workbox/reopen')) {
+                if (HLSessionControllerTest.failReopen) {
+                    response.setStatusCode(500);
+                    response.setBody('{}');
+                    return response;
+                }
                 HLSessionControllerTest.reopenCalls++;
                 response.setStatusCode(200);
                 response.setBody('{}');
@@ -2675,6 +2685,7 @@ private class HLSessionControllerTest {
 
     @isTest
     static void testSendOneTimeUseLinkReopensClosedWorkbox() {
+        HLSessionControllerTest.failReopen = false;
         Id caseId = insertClosedWorkboxForCase();
         User u = [SELECT Id from User WHERE UserName='test-user@helplightning.com' LIMIT 1];
 
@@ -2692,7 +2703,30 @@ private class HLSessionControllerTest {
     }
 
     @isTest
+    static void testSendOneTimeUseLinkStopsWhenReopenFails() {
+        HLSessionControllerTest.failReopen = true;
+        Id caseId = insertClosedWorkboxForCase();
+        User u = [SELECT Id from User WHERE UserName='test-user@helplightning.com' LIMIT 1];
+
+        Boolean threw = false;
+        Test.startTest();
+        Test.setMock(HttpCalloutMock.class, new ClosedWorkboxMocker());
+        System.RunAs(u) {
+            try {
+                helplightning.HLSessionController.sendOneTimeUseLink('Guest', 'guest@helplightning.com', '', '', 'Case', caseId);
+            } catch (AuraHandledException e) {
+                threw = true;
+            }
+        }
+        Test.stopTest();
+
+        System.assertEquals(true, threw, 'Invite should stop when reopen fails');
+        System.assertEquals(0, reopenCalls, 'A failed reopen is not a successful reopen');
+    }
+
+    @isTest
     static void testCreateOneTimeUseLinkReopensClosedWorkbox() {
+        HLSessionControllerTest.failReopen = false;
         Id caseId = insertClosedWorkboxForCase();
         User u = [SELECT Id from User WHERE UserName='test-user@helplightning.com' LIMIT 1];
 

@@ -73,8 +73,10 @@ public class HLGaldrClient {
     }
 
     /**
-    * Get the list of enabled feature names for the enterprise
-    *  associated with an enterprise token.
+    * Get the list of enabled feature names from GET /v1r1/enterprise.
+    * The web app calls this with the workspace token (site key) or the
+    *  partner token. Features come back as {name, enabled} objects,
+    *  {var} objects, or plain names. enabled: false is off.
     */
     public static List<String> getEnterpriseFeatures(String token) {
       helplightning.HLEnvironment environment = new helplightning.HLEnvironment(helplightning.HLConfiguration.getEnvironment());

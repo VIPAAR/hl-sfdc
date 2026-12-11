@@ -1056,10 +1056,23 @@ public with sharing class HLSessionController {
      */
     private static void reopenWorkboxIfClosed(String userToken, Integer workboxId, String workboxToken) {
         helplightning.HLModelWorkboxDetails details = helplightning.HLGaldrClient.getWorkboxById(userToken, workboxId);
-        if (details != null && details.status == 'CLOSED') {
-            System.debug('Reopening closed workbox id=' + workboxId);
-            helplightning.HLGaldrClient.reopenWorkbox(workboxToken);
+        // A missing status read, or a failed reopen, must not continue into
+        //  the invite. The thread may still be closed.
+        if (details == null) {
+            throw reopenFailed();
         }
+        if (details.status == 'CLOSED') {
+            System.debug('Reopening closed workbox id=' + workboxId);
+            if (helplightning.HLGaldrClient.reopenWorkbox(workboxToken) != true) {
+                throw reopenFailed();
+            }
+        }
+    }
+
+    private static AuraHandledException reopenFailed() {
+        AuraHandledException err = new AuraHandledException('Failed to reopen the Help Thread.');
+        err.setMessage('Failed to reopen the Help Thread.');
+        return err;
     }
 
     /**
@@ -1233,8 +1246,13 @@ public with sharing class HLSessionController {
         Integer workboxId = (Integer)workbox.get('id');
         String workboxToken = (String)workbox.get('token');
 
-        // Save the workbox record to link it to the Case/WorkOrder
-        saveWorkboxRecord(sObjectName, recordId, workboxId);
+        // Save the workbox record to link it to the Case/WorkOrder.
+        // If the link is not saved, stop. The follow-up invite would not
+        //  find this workbox and would create a second one.
+        if (saveWorkboxRecord(sObjectName, recordId, workboxId) == null) {
+            System.debug('Failed to save workbox record for workbox id=' + workboxId);
+            return null;
+        }
 
         result.put('workboxId', workboxId);
         result.put('workboxToken', workboxToken);

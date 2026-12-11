@@ -25,21 +25,12 @@
     <!-- Start a Call simplified view (workspace has call_launchpad enabled) -->
     <aura:attribute name="startCallMode" type="Boolean" default="false" />
     <aura:attribute name="showCustomFields" type="Boolean" default="false" />
-    <!-- end of call custom fields modal (Start a Call view only) -->
-    <aura:attribute name="isModalOpen" type="Boolean" default="false" />
-    <aura:attribute name="workboxInfo" type="Object" />
 
     <aura:handler name="init" action="{!c.doInit}" value="{!this}" />
     <aura:handler name="destroy" action="{!c.doDestroy}" value="{!this}"/>
 
-    <aura:if isTrue="{!and(v.startCallMode, v.isModalOpen)}">
-      <section role="dialog" tabindex="-1" aria-label="Call Ended" aria-modal="true" class="slds-modal slds-fade-in-open">
-          <div class="slds-modal__container">
-              <c:hlCloseWorkbox workboxInfo="{!v.workboxInfo}" onclose="{!c.closeModal}"></c:hlCloseWorkbox>
-          </div>
-      </section>
-      <div class="slds-backdrop slds-backdrop_open"></div>
-    </aura:if>
+    <!-- Opens the end-of-call fields in the Lightning overlay, not inside this card. -->
+    <c:hlCloseWorkboxHost aura:id="closeWorkboxHost" onclosed="{!c.closeModal}"></c:hlCloseWorkboxHost>
 
     <!-- Help Lightning Component -->
     <article class="slds-card">

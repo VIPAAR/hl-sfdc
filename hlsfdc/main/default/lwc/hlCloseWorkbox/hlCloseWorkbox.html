@@ -1,9 +1,7 @@
 <template>
-  <div class="slds-modal__header">
-    <h1 class="slds-modal__title slds-hyphenate">Call Ended</h1>
-    <p class="slds-m-top_xx-small slds-text-color_weak">Update the Help Thread details, or save and close the thread.</p>
-  </div>
-  <div class="slds-modal__content slds-p-horizontal_large slds-p-vertical_medium">
+  <lightning-modal-header label="Call Ended"></lightning-modal-header>
+  <lightning-modal-body>
+    <p class="slds-m-bottom_medium slds-text-color_weak">Update the Help Thread details, or save and close the thread.</p>
     <template lwc:if={workboxInfo}>
       <template for:each={workboxInfo.customFields} for:item="cf" for:index="index">
         <div key={cf.id} class="custom-field">
@@ -23,7 +21,7 @@
               type="checkbox"
               label={cf.name}
               name={cf.name}
-              value={cf.value}
+              checked={cf.isChecked}
               onchange={handleCheckChange}
               required={cf.required}>
             </lightning-input>
@@ -33,21 +31,21 @@
               data-index={index}
               name={cf.name}
               label={cf.name}
-              value={cf.value}
+              value={cf.displayValue}
               placeholder={cf.hint}
-              options={cf.options}
+              options={cf.listOptions}
               onchange={handleSelectChange}
               required={cf.required}>
             </lightning-combobox>
           </template>
           <template if:true={cf.isMultiList}>
-            <c-multi-list cfindex={index} label={cf.name} name={cf.name} options={cf.options} onchange={handleMultiSelectChange}></c-multi-list>
+            <c-multi-list cfindex={index} label={cf.name} name={cf.name} options={cf.multiOptions} onchange={handleMultiSelectChange}></c-multi-list>
           </template>
         </div>
       </template>
     </template>
-  </div>
-  <div class="slds-modal__footer">
-    <c-button-wrapper cfdata={workboxInfo} disabled={isSaveDisabled}></c-button-wrapper>
-  </div>
+  </lightning-modal-body>
+  <lightning-modal-footer>
+    <c-button-wrapper cfdata={workboxInfo} disabled={isSaveDisabled} onclose={handleClose}></c-button-wrapper>
+  </lightning-modal-footer>
 </template>

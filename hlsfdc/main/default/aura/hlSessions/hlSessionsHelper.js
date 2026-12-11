@@ -100,9 +100,14 @@
             var state = response.getState();
             var result = response.getReturnValue();
             if (component.isValid() && state == "SUCCESS" && result) {
-                if (result.customFields && result.customFields.length > 0) {
-                    component.set("v.workboxInfo", result);
-                    component.set("v.isModalOpen", true);
+                var fields = result.customFields || [];
+                var hasVisible = fields.some(function(field) {
+                    return field.hidden !== true &&
+                        (field.type === "TEXT" || field.type === "BOOLEAN" || field.type === "LIST");
+                });
+                var host = component.find("closeWorkboxHost");
+                if (hasVisible && host) {
+                    host.openModal(result);
                 }
             } else {
                 console.error("HL::openCustomFieldsModal failed:", state, response.getError());

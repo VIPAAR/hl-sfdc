@@ -19,14 +19,30 @@ export default class ButtonWrapper extends LightningElement {
     );
   }
 
+  // Stored values (including hidden fields) plus the form.
+  // Matches the web close modal: send the full set, never a null wipe.
+  buildValues() {
+    const merged = Object.assign({}, this.cfdata.storedValues || {});
+    (this.cfdata.customFields || []).forEach((field) => {
+      merged[field.id] = field.value;
+    });
+    return Object.keys(merged).map((id) => ({
+      id: parseInt(id, 10),
+      value: merged[id]
+    }));
+  }
+
+  hasFieldChanges() {
+    return (this.cfdata.customFields || []).some(
+      (field) => JSON.stringify(field.value) !== JSON.stringify(field.initialValue)
+    );
+  }
+
   handleUpdate() {
     const payload = {
       workboxId: this.cfdata.workboxId,
       workboxToken: this.cfdata.workboxToken,
-      values: this.cfdata.customFields.map((cf) => ({
-        id: cf.id,
-        value: cf.value
-      })),
+      values: this.buildValues(),
       close: false
     }
     updateWorkbox({ payload: payload })
@@ -51,10 +67,8 @@ export default class ButtonWrapper extends LightningElement {
     const payload = {
       workboxId: this.cfdata.workboxId,
       workboxToken: this.cfdata.workboxToken,
-      values: this.cfdata.customFields.map((cf) => ({
-        id: cf.id,
-        value: cf.value
-      })),
+      // Unchanged close skips the field write, same as the web close hook.
+      values: this.hasFieldChanges() ? this.buildValues() : null,
       close: true
     }
     updateWorkbox({ payload: payload })

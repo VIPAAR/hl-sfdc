@@ -47,8 +47,25 @@
         }
       }
 
-      return new HLModelCustomFields(id, name, description, hidden, type, valueAsString,
+      HLModelCustomFields built = new HLModelCustomFields(id, name, description, hidden, type, valueAsString,
                                      mandatory, defaultValue, multiSelect, options);
+      String fieldHint = (String)s.get('hint');
+      built.fieldHint = String.isBlank(fieldHint) ? description : fieldHint;
+      built.orderIndex = toInteger(s.get('orderIndex'));
+      return built;
+  }
+
+  private static Integer toInteger(Object value) {
+      if (value instanceof Integer) {
+          return (Integer)value;
+      }
+      if (value instanceof Long) {
+          return ((Long)value).intValue();
+      }
+      if (value instanceof Decimal) {
+          return ((Decimal)value).intValue();
+      }
+      return null;
   }
 
   @auraEnabled
@@ -67,6 +84,10 @@
   public String mandatory = '';
   @auraEnabled
   public Object defaultValue;
+  @auraEnabled
+  public String fieldHint = '';
+  @auraEnabled
+  public Integer orderIndex;
   @auraEnabled
   public Boolean multiSelect = false;
   @auraEnabled
