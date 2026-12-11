@@ -33,9 +33,9 @@
     <aura:handler name="destroy" action="{!c.doDestroy}" value="{!this}"/>
 
     <aura:if isTrue="{!and(v.startCallMode, v.isModalOpen)}">
-      <section role="dialog" tabindex="-1" aria-labelledby="modal-heading-01" aria-modal="true" aria-describedby="modal-content-id-1" class="slds-modal slds-fade-in-open">
+      <section role="dialog" tabindex="-1" aria-label="Call Ended" aria-modal="true" class="slds-modal slds-fade-in-open">
           <div class="slds-modal__container">
-              <c:hlCloseWorkbox recordId="{!v.recordId}" sObjectName="{!v.sObjectName}" workboxInfo="{!v.workboxInfo}" onclose="{!c.closeModal}"></c:hlCloseWorkbox>
+              <c:hlCloseWorkbox workboxInfo="{!v.workboxInfo}" onclose="{!c.closeModal}"></c:hlCloseWorkbox>
           </div>
       </section>
       <div class="slds-backdrop slds-backdrop_open"></div>

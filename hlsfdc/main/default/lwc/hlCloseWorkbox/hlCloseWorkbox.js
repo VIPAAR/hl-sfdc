@@ -1,7 +1,6 @@
-import { api } from 'lwc';
-import LightningModal from 'lightning/modal';
+import { api, LightningElement } from 'lwc';
 
-export default class HlCloseWorkbox extends LightningModal {
+export default class HlCloseWorkbox extends LightningElement {
   _workboxInfo;
   
   @api
