@@ -3,10 +3,12 @@
         <div class="slds-p-around_small">
             <div class="start-call-header slds-m-bottom_x-small">
                 <span class="slds-form-element__label start-call-label">Start a Call</span>
-                <lightning-helptext
-                    class="start-call-help"
-                    content="Send a video call invite by email or text, or copy a link to share. The call starts as soon as you send it.">
-                </lightning-helptext>
+                <span class="start-call-help" tabindex="0" aria-describedby="start-call-help-tooltip">
+                    <lightning-icon icon-name="utility:info" size="xx-small" alternative-text="Help" class="start-call-help-icon"></lightning-icon>
+                    <div id="start-call-help-tooltip" class="slds-popover slds-popover_tooltip slds-nubbin_top-left start-call-tooltip" role="tooltip">
+                        <div class="slds-popover__body">Send a video call invite by email or text, or copy a link to share. The call starts as soon as you send it.</div>
+                    </div>
+                </span>
             </div>
 
             <lightning-input
